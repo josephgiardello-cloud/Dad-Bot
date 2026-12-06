@@ -4,12 +4,26 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import UTC, datetime
 from typing import Any
 
+from dadbot.core.ledger_writer import (
+    MEMORY_CONSOLIDATION_COMPLETED,
+    MEMORY_CONSOLIDATION_TURN_OUTCOME,
+    record_memory_consolidation_completion,
+    record_memory_consolidation_turn_outcome,
+)
+
 MEMORY_CONSOLIDATION_POLICY_VERSION = "tenant-memory-consolidation-v1"
-MEMORY_CONSOLIDATION_COMPLETED = "TENANT_MEMORY_CONSOLIDATION_COMPLETED"
-MEMORY_CONSOLIDATION_TURN_OUTCOME = "TENANT_TURN_OUTCOME_RECORDED"
+
+__all__ = [
+    "MEMORY_CONSOLIDATION_COMPLETED",
+    "MEMORY_CONSOLIDATION_POLICY_VERSION",
+    "MEMORY_CONSOLIDATION_TURN_OUTCOME",
+    "build_memory_consolidation_work",
+    "pending_memory_consolidation_work",
+    "record_memory_consolidation_completion",
+    "record_memory_consolidation_turn_outcome",
+]
 
 
 def build_memory_consolidation_work(
@@ -245,75 +259,3 @@ def pending_memory_consolidation_work(
         (work for work_id, work in sources.items() if work_id not in completed),
         key=lambda work: (work["source_revision"], work["work_id"]),
     )
-
-
-def record_memory_consolidation_completion(
-    ledger: Any,
-    work: dict[str, Any],
-    *,
-    status: str,
-) -> None:
-    if status not in {"succeeded", "skipped"}:
-        raise ValueError("Memory consolidation completion status is invalid")
-    from dadbot.core.tenant_session import tenant_session_scope
-
-    with tenant_session_scope(work["tenant_id"], work["session_id"], allow_tenant_switch=True):
-        ledger.write({
-            "type": MEMORY_CONSOLIDATION_COMPLETED,
-            "tenant_id": work["tenant_id"],
-            "session_id": work["session_id"],
-            "trace_id": work["trace_id"],
-            "kernel_step_id": "memory-consolidation-outbox",
-            "timestamp": datetime.now(UTC).isoformat(),
-            "committed": True,
-            "payload": {
-                "tenant_id": work["tenant_id"],
-                "session_id": work["session_id"],
-                "trace_id": work["trace_id"],
-                "work_id": work["work_id"],
-                "source_revision": work["source_revision"],
-                "source_operation_id": work["source_operation_id"],
-                "policy_version": work["policy_version"],
-                "status": status,
-            },
-        })
-
-
-def record_memory_consolidation_turn_outcome(
-    ledger: Any,
-    identity: tuple[str, str, str],
-    *,
-    status: str,
-    commit_id: str = "",
-) -> None:
-    if not isinstance(identity, tuple) or len(identity) != 3:
-        raise ValueError("Memory consolidation turn outcome identity must have three parts")
-    tenant_id, session_id, trace_id = identity
-    if not isinstance(status, str) or status not in {"succeeded", "failed"}:
-        raise ValueError("Memory consolidation turn outcome status is invalid")
-    if any(
-        not isinstance(value, str) or not value or value != value.strip()
-        for value in (tenant_id, session_id, trace_id)
-    ):
-        raise ValueError("Memory consolidation turn outcome identity must be normalized")
-    if not isinstance(commit_id, str):
-        raise ValueError("Memory consolidation turn outcome commit ID must be a string")
-    from dadbot.core.tenant_session import tenant_session_scope
-
-    with tenant_session_scope(tenant_id, session_id, allow_tenant_switch=True):
-        ledger.write({
-            "type": MEMORY_CONSOLIDATION_TURN_OUTCOME,
-            "tenant_id": tenant_id,
-            "session_id": session_id,
-            "trace_id": trace_id,
-            "kernel_step_id": "memory-consolidation-turn-outcome",
-            "timestamp": datetime.now(UTC).isoformat(),
-            "committed": True,
-            "payload": {
-                "tenant_id": tenant_id,
-                "session_id": session_id,
-                "trace_id": trace_id,
-                "status": status,
-                "commit_id": commit_id,
-            },
-        })

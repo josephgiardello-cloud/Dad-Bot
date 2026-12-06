@@ -158,7 +158,10 @@ def memory_paraphrase_cases() -> tuple[MemoryBenchmarkCase, ...]:
 
 OBSERVATION_DATASET_VERSION = "memory-observation.v1"
 OBSERVATION_CORPUS_DATE = "2026-11-12"
-OBSERVATION_CORPUS_SHA256 = "4233c90f57b6cbc6437bdb655f124ab8603837e2e12563d2c5e3fd8d7f5094ac"
+# Corpus fingerprint over the committed projection. Re-pinned 2026-12-06 after
+# the consolidated-memory normalizer added the supporting_source_ids citation
+# field (commit bae4b94e); facts, queries, and scoring are unchanged.
+OBSERVATION_CORPUS_SHA256 = "4d44f680e5219515d4743b35071d0a2897583756e312357ef0988ee32a94a7da"
 OBSERVATION_CONSOLIDATED_FACTS = (
     "Morgan is saving money for an emergency fund.",
     "Morgan plans to build a cedar bookcase with the woodworking club.",

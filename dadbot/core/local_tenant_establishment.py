@@ -137,6 +137,7 @@ def _establish_local_tenant_fenced(
             candidate = validate_tenant_memory_state(marker.get("state"))
             event = {
                 "type": "TENANT_MEMORY_COMMITTED",
+                "tenant_id": tenant_id,
                 "session_id": "",
                 "trace_id": "",
                 "kernel_step_id": "tenant-memory",
@@ -295,6 +296,7 @@ def _commit_local_tenant_fenced(
             )
         event = {
             "type": "TENANT_MEMORY_COMMITTED",
+            "tenant_id": tenant_id,
             "session_id": session_id,
             "trace_id": trace_id,
             "kernel_step_id": "tenant-memory",
