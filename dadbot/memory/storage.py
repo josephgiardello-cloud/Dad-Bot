@@ -1280,7 +1280,10 @@ class MemoryStorageBackend:
 
     def prepare_memory_store_for_save(self):
         self._authorize_tenant_memory()
-        with MemoryWriteOwnerScope.bind("MemoryManager"):
+        with (
+            MemoryWriteOwnerScope.bind("MemoryManager"),
+            self._out_of_turn_core_state_scope(),
+        ):
             return self.mutate_memory_store(save=False, owner="MemoryManager")
 
     def export_memory_store(self, export_path):

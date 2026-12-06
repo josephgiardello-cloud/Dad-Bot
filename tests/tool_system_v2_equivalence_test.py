@@ -24,6 +24,18 @@ import pytest
 from dadbot.core.graph import TurnContext
 from dadbot.core.orchestrator import DadBotOrchestrator
 
+pytestmark = pytest.mark.skip(
+    reason=(
+        "Quarantined 2026-12-06: the tool-system-v2 wiring was retired from "
+        "DadBotOrchestrator (the constructor drops tool_system_v2_enabled into "
+        "**kwargs, nothing stamps context.metadata['tool_system_v2_enabled'], "
+        "and the graph no longer branches on it), so this equivalence contract "
+        "has no product surface to validate. Rewrite against the current tool "
+        "pipeline or delete together with the planner vestige at "
+        "dadbot/core/planner.py:339."
+    ),
+)
+
 # ---------------------------------------------------------------------------
 # Fixed controlled input
 # ---------------------------------------------------------------------------

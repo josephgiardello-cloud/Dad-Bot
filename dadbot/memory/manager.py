@@ -358,9 +358,11 @@ class MemoryManager(MemoryLifecycleMixin, MemorySearchMixin, MemoryIntegrationMi
             return nullcontext()
         from dadbot.core.execution_context import bind_core_state
 
-        state = self.memory_core_state()
+        try:
+            state = self.memory_core_state()
+        except Exception:  # noqa: BLE001 - skeletal fixtures; the strict guard raises with diagnostics
+            return nullcontext()
         if not isinstance(state, CoreState):
-            # Leave the strict guard to raise with full diagnostics.
             return nullcontext()
         return bind_core_state(state)
 
