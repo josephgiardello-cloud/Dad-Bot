@@ -2,6 +2,13 @@
 
 ## 2026-12-06 - In-Process Inference Backend (llama.cpp)
 
+- Repaired the five full-suite regressions introduced by the 2026-11-13
+  hardening commit: consolidation-outbox ledger writes now live in the
+  sanctioned `ledger_writer` gateway, `TENANT_MEMORY_COMMITTED` events carry
+  top-level `tenant_id`, and the observation corpus fingerprint was re-pinned
+  after the normalizer added `supporting_source_ids`. The full unfiltered
+  suite then passed clean: 5,001 tests, zero failures, 134 skipped/xfail.
+
 - Added `LlamaCppModelAdapter`, an in-process GGUF `ModelPort` backend
   (generate, async generate, streaming, embeddings, tokenizer) selected with
   `DADBOT_LLM_PROVIDER=llamacpp` plus `DADBOT_LLAMACPP_MODEL_PATH` /

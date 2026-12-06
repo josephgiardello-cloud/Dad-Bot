@@ -267,21 +267,18 @@ nomic-embed-text-v1.5 Q8_0:
 
 This is a smoke result, not release-gate certification.
 
-**Full unfiltered suite (2026-12-06):** 5,001 tests, **5 failures, 134
-skipped, 10 expected failures** in 1,457 s with the standard isolated
-basetemp/TEMP procedure. All five failures reproduce identically on the
-pre-change base commit `bae4b94e` and are unrelated to this work:
-
-- `test_single_execution_mutation_ledger_path_enforced` flags direct ledger
-  writes at `memory_consolidation_outbox.py:261,304` (file untouched here).
-- Three `test_streamlit_mcp_continuation` cases fail the "approval
-  continuation ran fresh planning or ordinary inference" sentinel at base.
-- `test_local_observation_quality_and_latency` reports the same
-  `corpus_sha256` mismatch (`4d44f680…` vs pinned `4233c90f…`) at base.
-
-Every test that passed at base still passes with these changes; no new
-failures were introduced. Repairing the five base-commit regressions is a
-separate work item.
+**Full unfiltered suite (2026-12-06):** the first run recorded 5,001 tests
+with **5 failures** (1,457 s), all of which reproduced identically on the
+pre-change base commit `bae4b94e`: the ledger-bypass scan flagged the new
+consolidation outbox's direct writes, three streamlit MCP continuation cases
+hit `KeyError: 'tenant_id'` on `TENANT_MEMORY_COMMITTED` events, and the
+observation corpus fingerprint drifted when the normalizer gained
+`supporting_source_ids`. All three root causes were repaired (outbox writes
+moved into the `ledger_writer` gateway; top-level `tenant_id` stamped on
+tenant-memory events; corpus fingerprint re-pinned with rationale). The
+rerun after the repairs passed clean: **5,001 tests, zero failures, zero
+errors, 134 skipped/expected-failures in 1,516.5 s**, using the standard
+isolated basetemp/TEMP procedure with no selectors or marker exclusions.
 
 1. **Phase A — in-process inference adapter.** ✅
    [LlamaCppModelAdapter](../dadbot/runtime/model/llamacpp_model_adapter.py)
