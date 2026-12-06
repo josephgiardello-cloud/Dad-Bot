@@ -267,6 +267,22 @@ nomic-embed-text-v1.5 Q8_0:
 
 This is a smoke result, not release-gate certification.
 
+**Full unfiltered suite (2026-12-06):** 5,001 tests, **5 failures, 134
+skipped, 10 expected failures** in 1,457 s with the standard isolated
+basetemp/TEMP procedure. All five failures reproduce identically on the
+pre-change base commit `bae4b94e` and are unrelated to this work:
+
+- `test_single_execution_mutation_ledger_path_enforced` flags direct ledger
+  writes at `memory_consolidation_outbox.py:261,304` (file untouched here).
+- Three `test_streamlit_mcp_continuation` cases fail the "approval
+  continuation ran fresh planning or ordinary inference" sentinel at base.
+- `test_local_observation_quality_and_latency` reports the same
+  `corpus_sha256` mismatch (`4d44f680…` vs pinned `4233c90f…`) at base.
+
+Every test that passed at base still passes with these changes; no new
+failures were introduced. Repairing the five base-commit regressions is a
+separate work item.
+
 1. **Phase A — in-process inference adapter.** ✅
    [LlamaCppModelAdapter](../dadbot/runtime/model/llamacpp_model_adapter.py)
    (generate + embed + tokenizer), selected by `DADBOT_LLM_PROVIDER=llamacpp`
