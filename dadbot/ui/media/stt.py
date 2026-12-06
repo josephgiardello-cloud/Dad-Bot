@@ -1,31 +1,18 @@
 from __future__ import annotations
 
 import streamlit as st
-from dadbot.utils import create_temp_file_path, safe_unlink
 
-try:
-    from faster_whisper import WhisperModel
-except Exception:  # pragma: no cover - optional dependency
-    WhisperModel = None
-
-try:
-    import whisper as openai_whisper  # type: ignore[import-not-found]
-except Exception:  # pragma: no cover - optional dependency
-    openai_whisper = None
+from dadbot.speech import stt as speech_stt
 
 
 @st.cache_resource(show_spinner=False)
 def load_faster_whisper_model(model_name):
-    if WhisperModel is None:
-        raise RuntimeError("faster-whisper is unavailable")
-    return WhisperModel(model_name, device="cpu", compute_type="int8")
+    return speech_stt.build_faster_whisper_model(model_name)
 
 
 @st.cache_resource(show_spinner=False)
 def load_openai_whisper_model(model_name):
-    if openai_whisper is None:
-        raise RuntimeError("openai-whisper is unavailable")
-    return openai_whisper.load_model(model_name)
+    return speech_stt.build_openai_whisper_model(model_name)
 
 
 def transcribe_audio_bytes(
@@ -35,35 +22,12 @@ def transcribe_audio_bytes(
     model_name: str = "base",
     language: str = "en",
 ):
-    if not audio_bytes:
-        return "", "No audio data received."
-
-    temp_path = None
-    try:
-        temp_path = create_temp_file_path(suffix=".wav", prefix="dadbot_stt_")
-        with open(temp_path, "wb") as handle:
-            handle.write(audio_bytes)
-
-        if backend == "faster_whisper":
-            model = load_faster_whisper_model(model_name)
-            segments, _info = model.transcribe(
-                temp_path,
-                language=language or None,
-                vad_filter=True,
-                beam_size=1,
-            )
-            transcript = " ".join((segment.text or "").strip() for segment in segments).strip()
-            return transcript, ""
-
-        if backend == "openai_whisper":
-            model = load_openai_whisper_model(model_name)
-            result = model.transcribe(temp_path, language=language or None, fp16=False)
-            transcript = str((result or {}).get("text") or "").strip()
-            return transcript, ""
-
-        return "", f"Unsupported STT backend: {backend}"
-    except Exception as exc:
-        return "", f"Transcription failed: {exc}"
-    finally:
-        if temp_path:
-            safe_unlink(temp_path)
+    # Resolve loaders at call time so tests can monkeypatch this module.
+    return speech_stt.transcribe_audio_bytes(
+        audio_bytes,
+        backend=backend,
+        model_name=model_name,
+        language=language,
+        faster_whisper_loader=load_faster_whisper_model,
+        openai_whisper_loader=load_openai_whisper_model,
+    )

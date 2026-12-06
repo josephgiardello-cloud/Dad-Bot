@@ -6,7 +6,6 @@ import base64
 import io
 from pathlib import Path
 
-import ollama
 
 try:
     from PIL import Image, ImageDraw, ImageFont
@@ -106,7 +105,7 @@ class AvatarManager:
         model: str | None = None,
         mood: str | None = None,
     ) -> bool:
-        """Generate and save a new avatar image via Ollama. Returns True on success.
+        """Generate and save a new avatar image via the model port. Returns True on success.
         
         Args:
             custom_prompt: Custom prompt for generation (overrides mood-based generation)
@@ -115,32 +114,21 @@ class AvatarManager:
         """
         prompt = (custom_prompt or "").strip() or self._build_prompt_for_mood(custom_prompt, mood)
 
-        if not model:
-            for candidate in [
-                "flux",
-                "flux-dev",
-                "flux-schnell",
-                "sdxl",
-                "stable-diffusion",
-            ]:
-                try:
-                    ollama.show(candidate)
-                    model = candidate
-                    break
-                except Exception:
-                    continue
-        if not model:
+        port = getattr(self.bot, "model_port", None)
+        if not model and port is not None:
+            try:
+                model = port.find_image_model(
+                    ("flux", "flux-dev", "flux-schnell", "sdxl", "stable-diffusion"),
+                )
+            except Exception:
+                model = None
+        if not model or port is None:
             fallback = self._create_fallback_avatar_image(mood=mood)
             return self._save_avatar_image(fallback, prompt=f"fallback:{prompt}", mood=mood)
         try:
-            response = ollama.generate(
-                model=model,
-                prompt=prompt,
-                options={"num_predict": 1},
-            )
-            images = (response if isinstance(response, dict) else {}).get("images", [])
-            if images:
-                return self._save_avatar_image(base64.b64decode(images[0]), prompt=prompt, mood=mood)
+            image = port.generate_image(prompt, model=model)
+            if image:
+                return self._save_avatar_image(image, prompt=prompt, mood=mood)
         except Exception:
             fallback = self._create_fallback_avatar_image(mood=mood)
             return self._save_avatar_image(fallback, prompt=f"fallback:{prompt}", mood=mood)

@@ -384,6 +384,12 @@ class DadBotConfig:
         self.postgres_dsn = str(self.service_config.persistence.postgres_dsn or "").strip()
         self.llm_provider = str(os.environ.get("DADBOT_LLM_PROVIDER", "ollama")).strip().lower() or "ollama"
         self.llm_model = str(os.environ.get("DADBOT_LLM_MODEL", self.active_model)).strip() or self.active_model
+        self.llamacpp_model_path = str(os.environ.get("DADBOT_LLAMACPP_MODEL_PATH", "")).strip()
+        self.llamacpp_embedding_model_path = str(
+            os.environ.get("DADBOT_LLAMACPP_EMBEDDING_MODEL_PATH", ""),
+        ).strip()
+        if self.llm_provider == "llamacpp" and self.llm_model:
+            self.active_model = self.llm_model
         self.preferred_embedding_models = tuple(
             self.runtime_config.preferred_embedding_models,
         )
@@ -484,7 +490,7 @@ class DadBotConfig:
         normalized_model = str(model or self.llm_model).strip() or self.llm_model
         self.llm_provider = normalized_provider
         self.llm_model = normalized_model
-        if self.llm_provider == "ollama" and self.llm_model:
+        if self.llm_provider in {"ollama", "llamacpp"} and self.llm_model:
             self.active_model = self.llm_model
 
     def _config_approval_workflow(self):

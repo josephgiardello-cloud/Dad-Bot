@@ -962,6 +962,20 @@ class RuntimeClientManager:
         )
 
     def ensure_ollama_ready(self, status_callback=None):
+        provider = str(getattr(self.bot.config, "llm_provider", "ollama") or "ollama").strip().lower()
+        if provider not in {"ollama", ""}:
+            # Non-daemon backends (e.g. llamacpp) own their own readiness.
+            port = getattr(self.bot, "model_port", None)
+            ready_check = getattr(port, "ensure_ready", None)
+            if callable(ready_check) and not ready_check():
+                self.bot.deliver_status_message(
+                    self.bot.reply_finalization.append_signoff(
+                        "My local model file isn't available yet. Check the configured GGUF path, then try again.",
+                    ),
+                    status_callback,
+                )
+                return False
+            return port is not None
         try:
             response = ollama.list()
             models = self.bot.model_runtime.models_from_response(response)

@@ -367,7 +367,11 @@ class DadBotBootMixin:
         self._lifecycle_state = DadBotLifecycleState.SERVICES
 
     def _hydrate_profile_and_memory(self) -> None:
-        from dadbot.runtime.model import ModelConfig, OllamaModelAdapter
+        from dadbot.runtime.model import (
+            LlamaCppModelAdapter,
+            ModelConfig,
+            OllamaModelAdapter,
+        )
 
         self.profile_runtime.load_profile()
         profile_llm = (
@@ -386,16 +390,26 @@ class DadBotBootMixin:
         )
 
         # Wire the deterministic model-interaction port now that runtime is ready.
+        provider = str(getattr(self.config, "llm_provider", "ollama") or "ollama").strip().lower() or "ollama"
         config = ModelConfig(
             active_model=str(self.config.active_model or "qwen3.5:9b"),
             temperature=None,
             request_timeout_seconds=30.0,
+            provider=provider,
         )
-        self._model_port = OllamaModelAdapter(
-            runtime_client=self.runtime_client,
-            model_runtime=self.model_runtime,
-            config=config,
-        )
+        if provider == "llamacpp":
+            self._model_port = LlamaCppModelAdapter(
+                config=config,
+                model_path=getattr(self.config, "llamacpp_model_path", None),
+                embedding_model_path=getattr(self.config, "llamacpp_embedding_model_path", None),
+                model_runtime=self.model_runtime,
+            )
+        else:
+            self._model_port = OllamaModelAdapter(
+                runtime_client=self.runtime_client,
+                model_runtime=self.model_runtime,
+                config=config,
+            )
         if self._model_port is None:
             raise RuntimeError("Boot boundary contract violation: model port was not wired")
         self.services.registry.declare_boundary_compliance(

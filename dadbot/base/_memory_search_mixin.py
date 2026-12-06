@@ -10,6 +10,9 @@ class MemorySearchMixin:
     def embed_text(self, text):
         return self._semantic_manager.embed_text(text)
 
+    def migrate_embedding_version(self, model_name=None):
+        return self._semantic_manager.migrate_embedding_version(model_name)
+
     def embedding_cache_db_path(self):
         return self._semantic_manager.embedding_cache_db_path()
 

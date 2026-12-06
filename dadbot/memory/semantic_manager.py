@@ -18,6 +18,7 @@ import ollama
 
 from dadbot.core.ledger_backend import WALCorruptionError
 from dadbot.core.tenant_memory_ledger import TenantMemoryLedgerCorruption
+from dadbot.runtime.model.model_call_port import ModelCallError
 from dadbot.utils import json_dumps, json_loads
 from dadbot_system.delegation import AuthorityUnavailableError
 from dadbot_system.security import AuthorizationError
@@ -227,6 +228,7 @@ class SemanticIndexManager:
         model_name: str,
         vector_size: int,
         enforce: bool = False,
+        allow_migration: bool = False,
     ) -> dict[str, object]:
         self.ensure_embedding_version_lock_storage()
         normalized_model = str(model_name or "").strip().lower()
@@ -278,12 +280,13 @@ class SemanticIndexManager:
             "model_name": normalized_model,
             "vector_size": int(vector_size),
             "enforced": bool(enforce),
+            "migrated": bool(allow_migration and drift_detected),
         }
         self._last_embedding_lock_report = dict(report)
         strict_env = str(
             os.environ.get("DADBOT_STRICT_EMBEDDING_LOCK", ""),
         ).strip().lower() in {"1", "true", "yes"}
-        if drift_detected and (bool(enforce) or strict_env):
+        if drift_detected and not allow_migration and (bool(enforce) or strict_env):
             raise RuntimeError(f"Embedding lock drift detected: {drift_reason}")
         return report
 
@@ -381,6 +384,25 @@ class SemanticIndexManager:
     # Embedding generation
     # ------------------------------------------------------------------
 
+    def _embedding_provider(self) -> str:
+        config = getattr(self._bot, "config", None)
+        return str(getattr(config, "llm_provider", "ollama") or "ollama").strip().lower() or "ollama"
+
+    def _generate_candidate_embeddings(self, candidate, inputs):
+        """Produce raw embeddings for inputs via the configured backend.
+
+        Non-Ollama providers route through the deterministic model port; the
+        Ollama path keeps its direct daemon call to avoid a recursive
+        model_port -> memory.embed_texts round-trip.
+        """
+        if self._embedding_provider() != "ollama":
+            port = getattr(self._bot, "model_port", None)
+            if port is None:
+                raise ModelCallError("No model port available for embedding generation")
+            return port.embed(list(inputs), model=candidate, purpose="semantic retrieval")
+        response = ollama.embed(model=candidate, input=inputs)
+        return self._extract_embeddings_from_response(response)
+
     @staticmethod
     def _extract_embeddings_from_response(response):
         if isinstance(response, dict):
@@ -451,8 +473,10 @@ class SemanticIndexManager:
 
             if missing_inputs:
                 try:
-                    response = ollama.embed(model=candidate, input=missing_inputs)
-                    embeddings = self._extract_embeddings_from_response(response)
+                    embeddings = self._generate_candidate_embeddings(
+                        candidate,
+                        missing_inputs,
+                    )
                     if embeddings is None:
                         if lock_enforced:
                             self._bot.record_runtime_issue(
@@ -502,7 +526,7 @@ class SemanticIndexManager:
                             return []
                         continue
                     self.store_cached_embeddings(candidate, fresh_embeddings)
-                except self._bot.ollama_retryable_errors() as exc:
+                except (ModelCallError, *self._bot.ollama_retryable_errors()) as exc:
                     if lock_enforced:
                         self._bot.record_runtime_issue(
                             "embedding",
@@ -551,6 +575,44 @@ class SemanticIndexManager:
     def embed_text(self, text):
         embeddings = self.embed_texts([text])
         return embeddings[0] if embeddings else None
+
+    def migrate_embedding_version(self, model_name=None):
+        """Explicitly re-lock the embedding model and rebuild the semantic index.
+
+        Switching embedding backends or models changes the vector space, and the
+        version lock intentionally blocks silent drift. This is the explicit
+        migration path: probe the new backend, rewrite the lock, clear the
+        index, and re-embed the committed memory catalog.
+        """
+        candidates = list(self._bot.embedding_model_candidates())
+        target = str(model_name or (candidates[0] if candidates else "")).strip()
+        if not target:
+            raise RuntimeError("No embedding model candidate available for migration")
+        probe = self._generate_candidate_embeddings(
+            target,
+            ["dadbot embedding migration probe"],
+        )
+        first = probe[0] if probe else None
+        if not isinstance(first, list) or len(first) <= 10:
+            raise RuntimeError(f"Embedding migration probe failed for model: {target}")
+        self._lock_embedding_version(
+            model_name=target,
+            vector_size=len(first),
+            enforce=False,
+            allow_migration=True,
+        )
+        migration_lock_report = dict(self._last_embedding_lock_report)
+        self._bot.ACTIVE_EMBEDDING_MODEL = target
+        self.clear_semantic_memory_index()
+        memories = list(self._bot.memory_catalog() or [])
+        if memories:
+            self.sync_semantic_memory_index(memories)
+        return {
+            "model_name": target,
+            "vector_size": len(first),
+            "reindexed": len(memories),
+            "lock": migration_lock_report,
+        }
 
     # ------------------------------------------------------------------
     # Index status

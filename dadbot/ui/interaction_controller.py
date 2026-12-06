@@ -9,7 +9,6 @@ from collections.abc import Callable
 from contextlib import nullcontext
 from typing import Any
 
-import ollama
 import streamlit as st
 
 from dadbot.runtime_core.streamlit_runtime import StreamlitRuntime
@@ -409,22 +408,20 @@ def optimize_runtime_for_hardware() -> dict:
 
 def generate_dad_photo() -> bytes | None:
     try:
-        candidates = ["flux", "flux-dev", "flux-schnell", "sdxl", "stable-diffusion"]
-        model = find_available_image_model(tuple(candidates))
+        bot = get_runtime().bot
+        candidates = ("flux", "flux-dev", "flux-schnell", "sdxl", "stable-diffusion")
+        model = find_available_image_model(bot, candidates)
         if not model:
             return None
-        response = ollama.generate(
-            model=model,
-            prompt=(
+        return bot.model_port.generate_image(
+            (
                 "Photorealistic warm portrait of a friendly 56-year-old father with kind eyes, "
                 "short neatly trimmed graying hair, gentle reassuring smile, wearing a soft flannel shirt, "
                 "standing in a cozy home kitchen with wooden cabinets and soft natural window light, "
                 "heartwarming atmosphere, high detail, cinematic lighting, shot on 50mm lens, 8k"
             ),
-            options={"num_predict": 1},
+            model=model,
         )
-        images = [base64.b64decode(img) for img in response.get("images", []) if img]
-        return images[0] if images else None
     except Exception:
         logger.exception("Photo generation failed")
         return None

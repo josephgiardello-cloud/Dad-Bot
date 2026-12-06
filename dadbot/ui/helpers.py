@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING
 from urllib.error import URLError
 from urllib.request import urlopen
 
-import ollama
 import streamlit as st
 
 from dadbot.speech.tts import resolve_piper_executable
@@ -200,14 +199,11 @@ def apply_ui_preferences(bot: DadBot) -> None:
 
 
 @st.cache_data(show_spinner=False, ttl=120)
-def find_available_image_model(candidates: tuple[str, ...]) -> str | None:
-    for candidate in candidates:
-        try:
-            ollama.show(candidate)
-            return candidate
-        except Exception:
-            continue
-    return None
+def find_available_image_model(_bot: DadBot, candidates: tuple[str, ...]) -> str | None:
+    # Leading-underscore parameter is excluded from Streamlit's cache key.
+    port = getattr(_bot, "model_port", None)
+    finder = getattr(port, "find_image_model", None)
+    return finder(candidates) if callable(finder) else None
 
 
 def fetch_ical_events(url: str, max_events: int = 10) -> tuple[list[dict], str]:

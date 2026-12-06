@@ -318,7 +318,22 @@ class RuntimeModelManager:
                 candidates.append(model_name)
         return candidates
 
+    def llamacpp_embedding_identity(self):
+        """Stable embedding-model identity for the in-process llama.cpp backend."""
+        config = getattr(self.bot, "config", None)
+        path = str(getattr(config, "llamacpp_embedding_model_path", "") or "").strip()
+        if not path:
+            return ""
+        from pathlib import Path
+
+        return f"llamacpp:{Path(path).name.lower()}"
+
     def embedding_model_candidates(self):
+        config = getattr(self.bot, "config", None)
+        provider = str(getattr(config, "llm_provider", "ollama") or "ollama").strip().lower()
+        if provider == "llamacpp":
+            identity = self.llamacpp_embedding_identity()
+            return [identity] if identity else []
         dedicated = self.dedicated_embedding_model_candidates()
         if dedicated:
             return dedicated

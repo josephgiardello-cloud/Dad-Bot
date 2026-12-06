@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import base64
 import os
 import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import ollama
 import streamlit as st
 
 from dadbot.ui.helpers import (
@@ -98,7 +96,7 @@ def _render_persona_section(bot: DadBot, preset_catalog: dict) -> None:
                 st.rerun()
 
 
-def _render_avatar_studio_section() -> None:
+def _render_avatar_studio_section(bot: DadBot) -> None:
     with st.container(border=True):
         st.subheader("Avatar Studio")
         st.caption(
@@ -138,7 +136,7 @@ def _render_avatar_studio_section() -> None:
                 "sdxl",
                 "stable-diffusion",
             ]
-            _img_model = find_available_image_model(tuple(_img_candidates))
+            _img_model = find_available_image_model(bot, tuple(_img_candidates))
             if _img_model:
                 st.success(f"Image model ready: **{_img_model}**")
             else:
@@ -154,19 +152,17 @@ def _render_avatar_studio_section() -> None:
             ):
                 with st.spinner(f"Generating avatar with {_img_model}..."):
                     try:
-                        _resp = ollama.generate(
+                        _img = bot.model_port.generate_image(
+                            str(_avatar_prompt or "").strip(),
                             model=_img_model,
-                            prompt=str(_avatar_prompt or "").strip(),
-                            options={"num_predict": 1},
                         )
-                        _imgs = [base64.b64decode(img) for img in _resp.get("images", []) if img]
-                        if _imgs:
-                            DAD_AVATAR_PATH.write_bytes(_imgs[0])
+                        if _img:
+                            DAD_AVATAR_PATH.write_bytes(_img)
                             st.success(
                                 "Avatar saved! The sidebar will update on next reload.",
                             )
                             st.image(
-                                _imgs[0],
+                                _img,
                                 caption="New avatar",
                                 use_container_width=True,
                             )
@@ -750,7 +746,7 @@ def render_preferences_tab(bot: DadBot) -> None:
     preset_catalog = bot.persona_preset_catalog()
 
     _render_persona_section(bot, preset_catalog)
-    _render_avatar_studio_section()
+    _render_avatar_studio_section(bot)
     _render_preferences_form(
         bot,
         preferences,

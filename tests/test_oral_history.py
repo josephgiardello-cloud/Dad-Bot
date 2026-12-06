@@ -105,7 +105,10 @@ def test_local_transcriber_returns_editable_text_and_cleans_temporary_audio(tmp_
                 SimpleNamespace(language="en"),
             )
 
-    monkeypatch.setattr(stt, "create_temp_file_path", lambda **_kwargs: str(audio_path))
+    monkeypatch.setattr(
+        "dadbot.speech.stt.create_temp_file_path",
+        lambda **_kwargs: str(audio_path),
+    )
     monkeypatch.setattr(stt, "load_faster_whisper_model", lambda _model: Model())
 
     transcript, error = stt.transcribe_audio_bytes(

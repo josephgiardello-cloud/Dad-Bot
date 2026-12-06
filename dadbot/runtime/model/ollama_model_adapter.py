@@ -395,6 +395,74 @@ class OllamaModelAdapter(ModelPort):
         """Get tokenizer via model_runtime."""
         return self.model_runtime.current_tokenizer(model_name)
 
+    def find_image_model(self, candidates: tuple[str, ...]) -> str | None:
+        """Return the first locally available Ollama image model."""
+        import ollama
+
+        for candidate in candidates:
+            try:
+                ollama.show(candidate)
+                return str(candidate)
+            except Exception:  # noqa: BLE001 - absence of a candidate is expected
+                continue
+        return None
+
+    def generate_image(
+        self,
+        prompt: str,
+        *,
+        model: str | None = None,
+        purpose: str = "image_generation",
+    ) -> bytes | None:
+        """Generate one image via an Ollama image model; returns raw bytes."""
+        import base64
+
+        import ollama
+
+        if not str(model or "").strip():
+            raise ModelCallError("No image model specified")
+        try:
+            self._enforce_model_egress()
+            response = ollama.generate(
+                model=str(model),
+                prompt=str(prompt or ""),
+                options={"num_predict": 1},
+            )
+            payload = response if isinstance(response, dict) else {}
+            images = [
+                base64.b64decode(item)
+                for item in (payload.get("images") or [])
+                if item
+            ]
+            record_external_system_call(
+                operation="image_generation",
+                system="ollama",
+                request_payload={
+                    "model": str(model),
+                    "purpose": str(purpose or "image_generation"),
+                    "prompt_length": len(str(prompt or "")),
+                },
+                response_payload={"status": "ok", "image_count": len(images)},
+                status="ok",
+                source="model_adapter",
+                required=False,
+            )
+            return images[0] if images else None
+        except Exception as exc:
+            record_external_system_call(
+                operation="image_generation",
+                system="ollama",
+                request_payload={
+                    "model": str(model),
+                    "purpose": str(purpose or "image_generation"),
+                },
+                response_payload={"status": "error", "error": str(exc)},
+                status="error",
+                source="model_adapter",
+                required=False,
+            )
+            raise ModelCallError(f"Image generation failed: {exc}") from exc
+
     def _enforce_model_egress(self) -> None:
         provider = str(getattr(self.config, "provider", "ollama") or "ollama").strip().lower()
         if provider not in {"ollama", ""}:

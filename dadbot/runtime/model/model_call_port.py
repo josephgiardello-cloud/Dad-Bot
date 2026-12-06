@@ -26,6 +26,7 @@ class ModelConfig:
     temperature: float | None = None
     request_timeout_seconds: float = 30.0
     max_retries: int = 1
+    provider: str = "ollama"
 
 
 @dataclass(frozen=True)
@@ -162,6 +163,30 @@ class ModelPort(ABC):
 
         """
         ...
+
+    def find_image_model(
+        self,
+        candidates: tuple[str, ...],
+    ) -> str | None:
+        """Return the first available image-generation model name.
+
+        Default: backends without image support report none available.
+        """
+        return None
+
+    def generate_image(
+        self,
+        prompt: str,
+        *,
+        model: str | None = None,
+        purpose: str = "image_generation",
+    ) -> bytes | None:
+        """Generate a single image for the prompt.
+
+        Default: backends without image support must raise, so callers can
+        fall back deterministically.
+        """
+        raise ModelCallError("Image generation is not supported by this model backend")
 
     @abstractmethod
     def estimate_token_count(self, text: str, *, model: str | None = None) -> int:

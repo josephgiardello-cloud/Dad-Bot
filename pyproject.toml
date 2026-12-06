@@ -63,6 +63,9 @@ heritage = [
 mcp = [
     "mcp>=2.3,<3",
 ]
+llamacpp = [
+    "llama-cpp-python>=0.3,<0.4",
+]
 reranker = [
     "torch>=2.6,<3",
     "transformers>=4.57,<5",
