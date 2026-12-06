@@ -250,6 +250,23 @@ found to already exist (see the Pillar 3 correction above) and was not
 duplicated. Full-suite release-gate evidence for these changes is still
 pending per the repository's certification discipline.
 
+**Real-GGUF smoke evidence (2026-12-06, i9-14900K, CPU-only):**
+`llama-cpp-python` 0.3.38 (prebuilt CPU wheel; its single static
+`ggml-cpu.dll` faulted with illegal-instruction on this CPU and was replaced
+with official `llama.cpp` b12651 binaries — the exact vendored commit — whose
+runtime-dispatched CPU backends the adapter now registers via
+`ggml_backend_load_all_from_path`). With Qwen2.5-0.5B-Instruct q4_k_m and
+nomic-embed-text-v1.5 Q8_0:
+
+| Check | Result |
+| --- | --- |
+| Instructed generation | exact match, 0.7 s |
+| Streaming | 16 chunks delivered through `chunk_callback` |
+| Embeddings | 768-dim; paraphrase cosine 0.936 vs. unrelated 0.451 |
+| Tokenizer | real llama.cpp token counts |
+
+This is a smoke result, not release-gate certification.
+
 1. **Phase A — in-process inference adapter.** ✅
    [LlamaCppModelAdapter](../dadbot/runtime/model/llamacpp_model_adapter.py)
    (generate + embed + tokenizer), selected by `DADBOT_LLM_PROVIDER=llamacpp`

@@ -17,6 +17,9 @@
   without image support report unsupported and callers fall back.
 - Readiness checks are provider-aware: non-daemon backends validate their
   configured GGUF file instead of probing the Ollama daemon.
+- The llamacpp adapter registers dynamically-built ggml backends
+  (`ggml_backend_load_all_from_path`) so official llama.cpp binary layouts
+  with runtime CPU dispatch work; static wheel builds are an unaffected no-op.
 - Extracted a UI-free speech-to-text service (`dadbot/speech/stt.py`); the
   Streamlit module is now a thin cached wrapper over it.
 - Recorded a four-pillar gap audit (`docs/PILLAR_GAP_AUDIT.md`), including the

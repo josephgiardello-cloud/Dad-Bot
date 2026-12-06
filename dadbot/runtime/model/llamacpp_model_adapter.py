@@ -48,6 +48,45 @@ _OPTION_KEY_MAP = {
 _DEFAULT_CONTEXT_TOKENS = 8192
 _FALLBACK_CHARS_PER_TOKEN = 4
 
+_dynamic_backend_state = {"loaded": False}
+
+
+def _ensure_dynamic_backends(llama_cpp: Any) -> None:
+    """Register dynamically-built ggml backends (GGML_BACKEND_DL builds).
+
+    Official llama.cpp binaries ship CPU backends as loadable modules
+    (e.g. ggml-cpu-alderlake.dll) that must be registered explicitly before
+    any model loads. Static builds (the default wheel) have no loader symbol
+    or no backend modules, making this a safe no-op.
+    """
+    if _dynamic_backend_state["loaded"]:
+        return
+    _dynamic_backend_state["loaded"] = True
+    try:
+        import ctypes
+
+        lib_dir = Path(llama_cpp.__file__).resolve().parent / "lib"
+        ggml_handle = None
+        for name in ("ggml.dll", "libggml.so", "libggml.dylib"):
+            candidate = lib_dir / name
+            if candidate.is_file():
+                ggml_handle = ctypes.CDLL(str(candidate))
+                break
+        if ggml_handle is None:
+            return
+        loader = getattr(ggml_handle, "ggml_backend_load_all_from_path", None)
+        if loader is not None:
+            loader.argtypes = [ctypes.c_char_p]
+            loader.restype = None
+            loader(str(lib_dir).encode("utf-8"))
+            return
+        fallback = getattr(ggml_handle, "ggml_backend_load_all", None)
+        if fallback is not None:
+            fallback.restype = None
+            fallback()
+    except Exception:  # noqa: BLE001 - static builds register backends themselves
+        return
+
 
 def _load_llama_cpp() -> Any:
     """Import llama_cpp lazily with a clear optional-dependency error."""
@@ -63,6 +102,7 @@ def _load_llama_cpp() -> Any:
             "llama-cpp-python is not installed; install the optional extra "
             "(pip install 'dad-bot[llamacpp]') to use the llamacpp backend",
         )
+    _ensure_dynamic_backends(llama_cpp)
     return llama_cpp
 
 
