@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """
 System Snapshot Generator
 Creates a complete, self-contained picture of the entire codebase
@@ -17,6 +17,10 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+# Windows consoles may use a legacy code page; snapshot output is UTF-8-only.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOT_ROOT = ROOT / "SYSTEM_SNAPSHOT"
@@ -191,7 +195,7 @@ def create_snapshot() -> Path:
     snapshot_dir = SNAPSHOT_ROOT / f"snapshot_{TIMESTAMP}"
     snapshot_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"Generating full system snapshot → {snapshot_dir}")
+    print(f"Generating full system snapshot > {snapshot_dir}")
 
     dirs = {
         "diagrams": snapshot_dir / "diagrams",
@@ -205,14 +209,14 @@ def create_snapshot() -> Path:
     # ------------------------------------------------------------------
     # 1. Directory tree
     # ------------------------------------------------------------------
-    print("→ Building code tree...")
+    print("> Building code tree...")
     tree_lines = [str(ROOT.name) + "/"] + _walk_tree(ROOT)
     (snapshot_dir / "code_tree.txt").write_text("\n".join(tree_lines), encoding="utf-8")
 
     # ------------------------------------------------------------------
     # 2. Key architecture files (paths relative to project root)
     # ------------------------------------------------------------------
-    print("→ Copying key files...")
+    print("> Copying key files...")
     key_files: list[str] = [
         # Entrypoint
         "Dad.py",
@@ -265,7 +269,7 @@ def create_snapshot() -> Path:
     # ------------------------------------------------------------------
     # 3. Documentation
     # ------------------------------------------------------------------
-    print("→ Copying docs...")
+    print("> Copying docs...")
     doc_files: list[str] = [
         "README.md",
         "CHANGELOG.md",
@@ -285,7 +289,7 @@ def create_snapshot() -> Path:
     # ------------------------------------------------------------------
     # 4. Distribution readiness test run
     # ------------------------------------------------------------------
-    print("→ Running distribution readiness suite...")
+    print("> Running distribution readiness suite...")
     venv_python = ROOT / ".venv" / "Scripts" / "python.exe"
     python_exe = str(venv_python) if venv_python.exists() else sys.executable
     test_output = run_command(
@@ -306,7 +310,7 @@ def create_snapshot() -> Path:
     # ------------------------------------------------------------------
     # 5. Completeness matrix
     # ------------------------------------------------------------------
-    print("→ Generating completeness matrix...")
+    print("> Generating completeness matrix...")
     closure_rows = _closure_rows(unit_output)
     honesty_rows = _honesty_rows(python_exe, dirs["tests_report"])
 
@@ -335,7 +339,7 @@ def create_snapshot() -> Path:
     # ------------------------------------------------------------------
     # 6. Git status
     # ------------------------------------------------------------------
-    print("→ Capturing git status...")
+    print("> Capturing git status...")
     git_log = run_command("git log --oneline -20", cwd=ROOT)
     git_status = run_command("git status --short", cwd=ROOT)
     (snapshot_dir / "git_status.txt").write_text(
@@ -407,7 +411,7 @@ See `snapshot_summary.txt` and `completeness_matrix.csv` for full details.
     # ------------------------------------------------------------------
     # 8. Plain-text copy-paste summary
     # ------------------------------------------------------------------
-    print("→ Writing snapshot_summary.txt...")
+    print("> Writing snapshot_summary.txt...")
 
     # Pull final line from each test report for the summary
     def _last_summary_line(report_path: Path) -> str:

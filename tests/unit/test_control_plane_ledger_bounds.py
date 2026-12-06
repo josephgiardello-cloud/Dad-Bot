@@ -8,9 +8,6 @@ from types import SimpleNamespace
 import pytest
 
 from dadbot.core.compaction import EventCompactor
-
-pytestmark = pytest.mark.unit
-
 from dadbot.core.control_plane import ControlPlaneOptions, ExecutionControlPlane, SessionRegistry
 from dadbot.core.distributed_correctness import NodeRole
 from dadbot.core.execution_ledger import ExecutionLedger
@@ -19,6 +16,8 @@ from dadbot.core.ledger_backend import FileWALLedgerBackend
 from dadbot.core.ledger_writer import LedgerWriter
 from dadbot.core.runtime_errors import AuthorityViolation, InvariantViolation, PoisonExecutionError
 from dadbot.core.system_state_algebra import persist_system_state_algebra
+
+pytestmark = pytest.mark.unit
 
 
 @pytest.mark.asyncio

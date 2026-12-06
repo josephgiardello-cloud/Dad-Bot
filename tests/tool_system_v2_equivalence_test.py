@@ -75,14 +75,24 @@ def _stub_agent_service(bot, monkeypatch):
     """Stub the LLM agent and noisy background services for fast, deterministic runs.
 
     Both orch_off and orch_on share the same registry, so one patch covers both.
+    The graph invokes agent_service.generate_candidate, so stub it directly
+    (run_agent is kept patched for any legacy delegation).
     """
     service = bot.turn_orchestrator.registry.get("agent_service")
 
-    async def _agent(context: TurnContext, _rich: dict) -> tuple[str, bool]:
+    async def _agent(context: TurnContext, _rich: dict | None = None) -> tuple[str, bool]:
         user = str(context.user_input or "")
+        try:
+            context.state.setdefault(
+                "tool_execution_envelope",
+                service._tool_execution_envelope(bot, context, reply_source="agent_service"),
+            )
+        except Exception:
+            pass
         return (f"Here is my answer about {user[:40]}.", False)
 
     monkeypatch.setattr(service, "run_agent", _agent)
+    monkeypatch.setattr(service, "generate_candidate", _agent)
 
     mc = getattr(bot, "memory_coordinator", None)
     if mc is not None:
@@ -115,7 +125,11 @@ def _seed_session(orch: DadBotOrchestrator, sid: str) -> None:
 async def _run_turn(orch: DadBotOrchestrator, sid: str) -> TurnContext:
     """Seed session, run a single turn, return the captured TurnContext."""
     _seed_session(orch, sid)
-    await orch.handle_turn(_FIXED_INPUT, session_id=sid)
+    await orch.handle_turn(
+        _FIXED_INPUT,
+        session_id=sid,
+        confluence_key=f"tool-v2-equivalence-{sid}",
+    )
     ctx = getattr(orch, "_last_turn_context", None)
     assert ctx is not None, f"_last_turn_context not set after handle_turn (orch={orch!r})"
     return ctx
@@ -206,22 +220,22 @@ class TestV2Equivalence:
         det_off = dict(ctx_off.metadata.get("determinism") or {})
         det_on = dict(ctx_on.metadata.get("determinism") or {})
 
-        # lock_hash_with_tools must be present in both modes.
-        lhwt_off = str(det_off.get("lock_hash_with_tools") or "")
-        lhwt_on = str(det_on.get("lock_hash_with_tools") or "")
-        assert lhwt_off, "v2 OFF must produce lock_hash_with_tools"
-        assert lhwt_on, "v2 ON must produce lock_hash_with_tools"
+        # lock_hash (input + manifest + tool_trace_hash) must be present in both modes.
+        lock_off = str(det_off.get("lock_hash") or "")
+        lock_on = str(det_on.get("lock_hash") or "")
+        assert lock_off, "v2 OFF must produce a determinism lock_hash"
+        assert lock_on, "v2 ON must produce a determinism lock_hash"
 
-        # Cross-mode: lock_hash_with_tools must diverge.
-        assert lhwt_off != lhwt_on, (
-            "lock_hash_with_tools must diverge between v2 ON and v2 OFF "
+        # Cross-mode: lock_hash must diverge because tool_trace_hash differs.
+        assert lock_off != lock_on, (
+            "lock_hash must diverge between v2 ON and v2 OFF "
             "(tool_trace_hash and tool_system_v2_enabled differ)"
         )
 
-        # determinism_hash_with_tools (metadata top-level) must also diverge.
-        dhwt_off = str(ctx_off.metadata.get("determinism_hash_with_tools") or "")
-        dhwt_on = str(ctx_on.metadata.get("determinism_hash_with_tools") or "")
-        assert dhwt_off != dhwt_on, "determinism_hash_with_tools must diverge between v2 ON and v2 OFF"
+        # The tool-trace component itself must also diverge.
+        trace_off = str(det_off.get("tool_trace_hash") or "")
+        trace_on = str(det_on.get("tool_trace_hash") or "")
+        assert trace_off != trace_on, "tool_trace_hash must diverge between v2 ON and v2 OFF"
 
         # tool_system_v2_enabled flag accurately reflected in each context.
         assert ctx_off.metadata.get("tool_system_v2_enabled") is False, (

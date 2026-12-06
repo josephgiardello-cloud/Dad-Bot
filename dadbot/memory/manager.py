@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from contextlib import nullcontext
 from datetime import date
 from uuid import uuid4
 
@@ -342,6 +343,27 @@ class MemoryManager(MemoryLifecycleMixin, MemorySearchMixin, MemoryIntegrationMi
             ),
         )
 
+    def _out_of_turn_core_state_scope(self):
+        """Bind the committed memory CoreState for sanctioned out-of-turn mutations.
+
+        Canonical turns bind CoreState at control-plane submission. This
+        canonical manager entry point binds the committed memory state for
+        sanctioned out-of-turn writers (boot hydration, maintenance, catalog
+        saves, workers), matching the durable-consolidation pattern, so every
+        mutation still applies through the canonical event/reducer transition.
+        Raw storage access without a bound CoreState remains rejected by the
+        strict reducer-only guard.
+        """
+        if get_active_core_state() is not None:
+            return nullcontext()
+        from dadbot.core.execution_context import bind_core_state
+
+        state = self.memory_core_state()
+        if not isinstance(state, CoreState):
+            # Leave the strict guard to raise with full diagnostics.
+            return nullcontext()
+        return bind_core_state(state)
+
     def _mutate_memory_store(self, storage_mutation: Callable[[MemoryStorageBackend], dict]):
         with (
             ensure_execution_trace_root(
@@ -351,6 +373,7 @@ class MemoryManager(MemoryLifecycleMixin, MemorySearchMixin, MemoryIntegrationMi
                 required=True,
             ),
             MemoryWriteOwnerScope.bind("MemoryManager"),
+            self._out_of_turn_core_state_scope(),
         ):
             storage = self._storage
             if storage is None:

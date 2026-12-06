@@ -91,3 +91,5 @@ durability_out.txt
 # ── Shell interpolation escape artifacts ───────────────────────────────────
 # PowerShell $(Join-Path ...) unevaluated as filename (Case A artifact)
 $(Join-Path $env
+
+SYSTEM_SNAPSHOT/

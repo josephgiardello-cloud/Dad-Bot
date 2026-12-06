@@ -15,7 +15,7 @@ import math
 import sqlite3
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -896,6 +896,27 @@ class MemoryStorageBackend:
         )
 
     # Keep operation_id separate from user changes to prevent memory-key collisions.
+    def _out_of_turn_core_state_scope(self):
+        """Bind the committed memory CoreState for sanctioned out-of-turn mutations.
+
+        Canonical turns bind CoreState at control-plane submission. Sanctioned
+        out-of-turn writers (boot hydration, maintenance, catalog saves, the
+        consolidation worker) bind the manager's committed memory state here,
+        matching the durable-consolidation pattern, so every mutation still
+        applies through the canonical event/reducer transition. Callers that
+        bypass this canonical entry point are still rejected by the strict
+        reducer-only guard.
+        """
+        if get_active_core_state() is not None:
+            return nullcontext()
+        from dadbot.core.execution_context import bind_core_state
+
+        state = self._manager.memory_core_state()
+        if not isinstance(state, CoreState):
+            # Leave the strict guard to raise with full diagnostics.
+            return nullcontext()
+        return bind_core_state(state)
+
     def _mutate_memory_store(  # noqa: PLR0913
         self,
         operation_id: str | None,
@@ -1277,29 +1298,30 @@ class MemoryStorageBackend:
             source="MemoryStorageBackend.clear_memory_projection",
             changed_keys=["*"],
         )
-        require_bound_core_state_for_mutation(
-            source="MemoryStorageBackend.clear_memory_projection",
-            changed_keys=["*"],
-        )
-        with self.bot._io_lock:
-            if self._local_authority_backend() is not None:
-                def clear(store):
-                    store.clear()
-                    store.update(self.bot.default_memory_store())
+        with self._out_of_turn_core_state_scope():
+            require_bound_core_state_for_mutation(
+                source="MemoryStorageBackend.clear_memory_projection",
+                changed_keys=["*"],
+            )
+            with self.bot._io_lock:
+                if self._local_authority_backend() is not None:
+                    def clear(store):
+                        store.clear()
+                        store.update(self.bot.default_memory_store())
 
-                return self._manager.mutate_memory_store(mutator=clear)
-            self._require_snapshot_authority()
-            before_store = deepcopy(self._manager.memory_projection())
-            cleared_state = self._emit_memory_event("MemoryCleared", {})
-            after_store = self._project_memory_store(cleared_state)
-            try:
-                self._write_memory_store_unlocked(after_store)
-            except Exception:
-                self.replace_projection_via_canonical_event(before_store)
-                raise
-        self._manager.clear_semantic_memory_index()
-        self._manager.clear_graph_store()
-        return after_store
+                    return self._manager.mutate_memory_store(mutator=clear)
+                self._require_snapshot_authority()
+                before_store = deepcopy(self._manager.memory_projection())
+                cleared_state = self._emit_memory_event("MemoryCleared", {})
+                after_store = self._project_memory_store(cleared_state)
+                try:
+                    self._write_memory_store_unlocked(after_store)
+                except Exception:
+                    self.replace_projection_via_canonical_event(before_store)
+                    raise
+            self._manager.clear_semantic_memory_index()
+            self._manager.clear_graph_store()
+            return after_store
 
 
 __all__ = ["MemoryStorageBackend"]

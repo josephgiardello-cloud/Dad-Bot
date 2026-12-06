@@ -190,6 +190,11 @@ class SemanticIndexManager:
         )
 
     def embedding_version_lock(self) -> dict[str, object]:
+        # Reading the lock must not create the local cache database; a missing
+        # database simply means no lock exists yet (e.g. pgvector-only setups).
+        if not self.embedding_cache_db_path().exists():
+            return {}
+
         def _get(connection):
             connection.executescript(
                 """
